@@ -15,3 +15,5 @@ INCLUDEPATH += .
 
 # Input
 SOURCES += main.cpp
+HEADERS += logic.h
+

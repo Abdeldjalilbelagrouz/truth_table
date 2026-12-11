@@ -9,15 +9,15 @@
 
 namespace tt {
 
-inline constexpr char32_t OP_NOT = 0x00AC;    // ¬
-inline constexpr char32_t OP_AND = 0x2227;    // ∧
-inline constexpr char32_t OP_OR = 0x2228;     // ∨
-inline constexpr char32_t OP_XOR = 0x2295;    // ⊕
-inline constexpr char32_t OP_XNOR = 0x2261;   // ≡
-inline constexpr char32_t OP_NAND = 0x2191;   // ↑
-inline constexpr char32_t OP_NOR = 0x2193;    // ↓
-inline constexpr char32_t OP_IMPL = 0x2192;   // →  (a -> b : if a then b)
-inline constexpr char32_t OP_RIMPL = 0x2190;  // ←  (a <- b : if b then a)
+inline constexpr char32_t OP_NOT = 0x00AC;
+inline constexpr char32_t OP_AND = 0x2227;
+inline constexpr char32_t OP_OR = 0x2228;
+inline constexpr char32_t OP_XOR = 0x2295;
+inline constexpr char32_t OP_XNOR = 0x2261;
+inline constexpr char32_t OP_NAND = 0x2191;
+inline constexpr char32_t OP_NOR = 0x2193;
+inline constexpr char32_t OP_IMPL = 0x2192;
+inline constexpr char32_t OP_RIMPL = 0x2190;
 
 inline constexpr char32_t VARS[4] = {U'x', U'y', U'z', U'm'};
 
@@ -67,21 +67,19 @@ inline int applyOp(char32_t op, int a, int b) {
     return 0;
 }
 
-// ------------------------------------------------------------------ AST
 struct Node {
-    int kind = 0;  // 0 = variable, 1 = NOT, 2 = binary
+    int kind = 0;
     char32_t op = 0;
     int var = -1;
-    int a = -1, b = -1;  // children
-    int pos = 0;         // position in the text (used for left-to-right order)
+    int a = -1, b = -1;
+    int pos = 0;
 };
 
 struct Ast {
-    std::vector<Node> nodes;  // children always have a smaller index than their parent
+    std::vector<Node> nodes;
     int root = -1;
 };
 
-// ------------------------------------------------------------------ parser
 class Parser {
 public:
     Parser(const std::u32string& text, int nvars) : text_(text), n_(nvars) {}
@@ -185,7 +183,6 @@ private:
         return int(ast_.nodes.size()) - 1;
     }
 
-    // priority 4 : XOR, XNOR, NAND, NOR, ->, <-  (left to right)
     int level4() {
         int l = level3();
         while (ok_ && peekOp(4)) {
@@ -196,7 +193,6 @@ private:
         }
         return l;
     }
-    // priority 3 : OR
     int level3() {
         int l = level2();
         while (ok_ && peekOp(3)) {
@@ -207,7 +203,6 @@ private:
         }
         return l;
     }
-    // priority 2 : AND
     int level2() {
         int l = level1();
         while (ok_ && peekOp(2)) {
@@ -218,7 +213,6 @@ private:
         }
         return l;
     }
-    // priority 1 : NOT
     int level1() {
         if (p_ < toks_.size() && toks_[p_].k == OP && toks_[p_].ch == OP_NOT) {
             Tok t = toks_[p_++];
@@ -263,12 +257,11 @@ private:
     Ast ast_;
 };
 
-// ------------------------------------------------------------------ truth table
 struct Table {
     int n = 0;
     std::vector<std::string> varNames;
-    std::vector<std::string> titles;      // titles of the computed columns (UTF-8)
-    std::vector<std::vector<int>> cols;   // cols[c][row]; cols.back() is F
+    std::vector<std::string> titles;
+    std::vector<std::vector<int>> cols;
 };
 
 inline Table makeEmptyTable(int n) {
@@ -278,7 +271,6 @@ inline Table makeEmptyTable(int n) {
     return t;
 }
 
-// bits is read left to right = last row ... row 0 (agreed convention).
 inline Table tableFromVector(const std::string& bits, int n) {
     Table t = makeEmptyTable(n);
     const int rows = 1 << n;
@@ -297,7 +289,6 @@ inline bool buildTable(const std::u32string& text, int n, Table& out, std::strin
     const int rows = 1 << n;
     Table t = makeEmptyTable(n);
 
-    // text of every node (children first: they have smaller indices)
     const int N = int(ast.nodes.size());
     std::vector<std::string> title(N);
     auto wrap = [&](int c) { return ast.nodes[c].kind == 2 ? "(" + title[c] + ")" : title[c]; };
@@ -319,7 +310,7 @@ inline bool buildTable(const std::u32string& text, int n, Table& out, std::strin
     };
 
     const Node& rootNode = ast.nodes[ast.root];
-    if (rootNode.kind == 0) {  // the formula is just a variable
+    if (rootNode.kind == 0) {
         std::vector<int> f(rows);
         for (int r = 0; r < rows; ++r) f[r] = eval(eval, ast.root, r);
         t.titles.push_back("F");
@@ -328,7 +319,6 @@ inline bool buildTable(const std::u32string& text, int n, Table& out, std::strin
         return true;
     }
 
-    // unique sub-expressions (same text = same column)
     struct Item {
         std::string key;
         int id;
@@ -357,7 +347,6 @@ inline bool buildTable(const std::u32string& text, int n, Table& out, std::strin
         items.push_back(item);
     }
 
-    // order: among the ready items take the highest priority, then the leftmost
     std::set<std::string> done;
     std::vector<bool> used(items.size(), false);
     std::vector<int> order;
@@ -389,7 +378,6 @@ inline bool buildTable(const std::u32string& text, int n, Table& out, std::strin
     return true;
 }
 
-// F column as a binary string, left to right = last row ... row 0
 inline std::string vectorString(const Table& t) {
     const std::vector<int>& f = t.cols.back();
     std::string s;
@@ -397,11 +385,8 @@ inline std::string vectorString(const Table& t) {
     return s;
 }
 
-// ------------------------------------------------------------------ SDNF / SKNF
-// Row r is read as the binary tuple (x, y, z, m): x is the most significant bit.
 inline int bitOfRow(int row, int n, int var) { return (row >> (n - 1 - var)) & 1; }
 
-// SDNF: one minterm for every row where F = 1 (variable with value 0 is negated).
 inline std::string sdnf(const Table& t) {
     const std::vector<int>& f = t.cols.back();
     std::string res;
@@ -419,7 +404,6 @@ inline std::string sdnf(const Table& t) {
     return res.empty() ? "0  (no minterms)" : res;
 }
 
-// SKNF: one maxterm for every row where F = 0 (variable with value 1 is negated).
 inline std::string sknf(const Table& t) {
     const std::vector<int>& f = t.cols.back();
     std::string res;
@@ -437,7 +421,6 @@ inline std::string sknf(const Table& t) {
     return res.empty() ? "1  (no maxterms)" : res;
 }
 
-// numbers of the rows where F == value, e.g. "0, 3, 5, 13, 15"
 inline std::string rowsWhere(const Table& t, int value) {
     const std::vector<int>& f = t.cols.back();
     std::string res;
@@ -449,21 +432,17 @@ inline std::string rowsWhere(const Table& t, int value) {
     return res.empty() ? "-" : res;
 }
 
-// ------------------------------------------------------------------ BDD
-// Reduction rules (lecture): 1) one terminal 0 and one terminal 1,
-// 2) isomorphic sub-diagrams are merged, 3) a node whose two arcs go to the
-// same node is removed.  The result depends on the variable order.
 struct BddNode {
-    int var;  // variable index (0 = x, 1 = y, ...)
-    int lo;   // arc for value 0
-    int hi;   // arc for value 1
+    int var;
+    int lo;
+    int hi;
 };
 
 struct Bdd {
-    std::vector<BddNode> nodes;  // ids 0 and 1 are the terminals
-    std::vector<int> order;      // order[level] = variable index
+    std::vector<BddNode> nodes;
+    std::vector<int> order;
     int root = 0;
-    int size() const { return int(nodes.size()) - 2; }  // non-terminal nodes
+    int size() const { return int(nodes.size()) - 2; }
     int eval(const std::vector<int>& in) const {
         int n = root;
         while (n > 1) n = in[nodes[n].var] ? nodes[n].hi : nodes[n].lo;
@@ -477,15 +456,15 @@ inline Bdd buildBdd(const std::vector<int>& f, int n, const std::vector<int>& or
     b.nodes = {{-1, 0, 0}, {-1, 1, 1}};
     std::map<std::tuple<int, int, int>, int> uniq;
     auto mk = [&](int var, int lo, int hi) {
-        if (lo == hi) return lo;  // rule 3
+        if (lo == hi) return lo;
         auto key = std::make_tuple(var, lo, hi);
         auto it = uniq.find(key);
-        if (it != uniq.end()) return it->second;  // rule 2
+        if (it != uniq.end()) return it->second;
         b.nodes.push_back({var, lo, hi});
         return uniq[key] = int(b.nodes.size()) - 1;
     };
     auto build = [&](auto&& self, int level, int row) -> int {
-        if (level == n) return f[row];  // rule 1: terminals 0 / 1
+        if (level == n) return f[row];
         int v = order[level];
         int lo = self(self, level + 1, row);
         int hi = self(self, level + 1, row | (1 << (n - 1 - v)));
@@ -495,7 +474,6 @@ inline Bdd buildBdd(const std::vector<int>& f, int n, const std::vector<int>& or
     return b;
 }
 
-// all n! variable orders, in lexicographic order (x<y<z<m first)
 inline std::vector<std::vector<int>> allOrders(int n) {
     std::vector<int> p(n);
     for (int i = 0; i < n; ++i) p[i] = i;
@@ -506,20 +484,16 @@ inline std::vector<std::vector<int>> allOrders(int n) {
     return res;
 }
 
-// ------------------------------------------------------------------ Zhegalkin (triangle method)
-// f[r] = value on row r (row 0 = all zeros). Coefficient i belongs to the monomial
-// made of the variables whose bit is 1 in i (x is the most significant bit).
 inline std::vector<int> zhegalkinCoeffs(const std::vector<int>& f) {
     std::vector<int> cur = f, coef;
     while (!cur.empty()) {
-        coef.push_back(cur[0]);  // left edge of the triangle
+        coef.push_back(cur[0]);
         for (size_t j = 0; j + 1 < cur.size(); ++j) cur[j] ^= cur[j + 1];
         cur.pop_back();
     }
     return coef;
 }
 
-// the triangle itself, one level per line (to show the construction steps)
 inline std::string zhegalkinTriangle(const std::vector<int>& f) {
     std::vector<int> cur = f;
     std::string s;
@@ -549,7 +523,6 @@ inline std::string zhegalkinString(const std::vector<int>& coef, int n) {
     return res.empty() ? "0" : res;
 }
 
-// value of the polynomial for the input values in[v] (0/1)
 inline int zhegalkinEval(const std::vector<int>& coef, int n, const std::vector<int>& in) {
     int res = 0;
     for (int i = 0; i < int(coef.size()); ++i) {
@@ -562,8 +535,6 @@ inline int zhegalkinEval(const std::vector<int>& coef, int n, const std::vector<
     return res;
 }
 
-// ------------------------------------------------------------------ dual function
-// F*(x1..xn) = NOT F(NOT x1 .. NOT xn)  ->  dual[r] = 1 xor f[last - r]
 inline Table dualTable(const Table& t) {
     const std::vector<int>& f = t.cols.back();
     const int rows = int(f.size());
@@ -572,7 +543,55 @@ inline Table dualTable(const Table& t) {
     Table res = makeEmptyTable(t.n);
     res.titles.push_back("F*");
     res.cols.push_back(d);
-    return res;  // sdnf(res) / vectorString(res) work as usual
+    return res;
 }
 
-}  // namespace tt
+inline std::string bddToDnf(const Bdd& b, int n) {
+    (void)n;
+    std::string result = "";
+
+    std::function<void(int, std::string)> dfs = [&](int nodeId, std::string path) {
+        if (nodeId == 0) return;
+        if (nodeId == 1) {
+            if (!result.empty()) result += " " + utf8(OP_OR) + " ";
+            result += path.empty() ? std::string("1") : "(" + path + ")";
+            return;
+        }
+        const BddNode& node = b.nodes[nodeId];
+        std::string var = utf8(VARS[node.var]);
+        std::string pathLo = path.empty() ? utf8(OP_NOT) + var : path + " " + utf8(OP_AND) + " " + utf8(OP_NOT) + var;
+        std::string pathHi = path.empty() ? var : path + " " + utf8(OP_AND) + " " + var;
+
+        dfs(node.lo, pathLo);
+        dfs(node.hi, pathHi);
+    };
+
+    dfs(b.root, "");
+    return result.empty() ? "0" : result;
+}
+
+inline std::string bddToKnf(const Bdd& b, int n) {
+    (void)n;
+    std::string result = "";
+
+    std::function<void(int, std::string)> dfs = [&](int nodeId, std::string path) {
+        if (nodeId == 1) return;
+        if (nodeId == 0) {
+            if (!result.empty()) result += " " + utf8(OP_AND) + " ";
+            result += path.empty() ? std::string("0") : "(" + path + ")";
+            return;
+        }
+        const BddNode& node = b.nodes[nodeId];
+        std::string var = utf8(VARS[node.var]);
+        std::string pathLo = path.empty() ? var : path + " " + utf8(OP_OR) + " " + var;
+        std::string pathHi = path.empty() ? utf8(OP_NOT) + var : path + " " + utf8(OP_OR) + " " + utf8(OP_NOT) + var;
+
+        dfs(node.lo, pathLo);
+        dfs(node.hi, pathHi);
+    };
+
+    dfs(b.root, "");
+    return result.empty() ? "1" : result;
+}
+
+}

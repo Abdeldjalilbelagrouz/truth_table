@@ -1,15 +1,3 @@
-// Truth table app.
-// Page 0: choose "number" or "function".
-// Page 1: input (binary vector OR formula with operator buttons).
-// Page 2: the truth table (QTableWidget) + SDNF / SKNF.
-// Page 3: full semantic tree, the reduced BDD built from it (below), then SDNF / SKNF.
-//         Convention: solid line = 1 (left), dashed line = 0 (right).
-//         Leaves read left to right = the function vector (last row ... row 0).
-// Page 4: evaluation of F (through the BDD and the Zhegalkin polynomial) for values typed by the
-//         user, Zhegalkin polynomial (triangle method), dual function and its SDNF.
-// Parsing / table construction are in logic.h (no Qt inside).
-//
-// No Q_OBJECT is used (only lambdas), so no moc step is needed for this file.
 #include <QApplication>
 #include <QAbstractItemView>
 #include <QBrush>
@@ -46,27 +34,25 @@
 
 namespace {
 
-// ---- All operator symbols live here: change a symbol in one place only.
 struct OpDef {
-    const char* text;  // inserted in the formula (UTF-8)
-    const char* tip;   // tooltip
+    const char* text;
+    const char* tip;
 };
 const OpDef OPS[] = {
-    {"\xC2\xAC", "NOT"},                      // ¬
-    {"\xE2\x88\xA7", "AND"},                  // ∧
-    {"\xE2\x88\xA8", "OR"},                   // ∨
-    {"\xE2\x8A\x95", "XOR"},                  // ⊕
-    {"\xE2\x89\xA1", "XNOR (equivalence)"},   // ≡
-    {"\xE2\x86\x91", "NAND"},                 // ↑
-    {"\xE2\x86\x93", "NOR"},                  // ↓
-    {"\xE2\x86\x92", "a \xE2\x86\x92 b : if a then b"},  // →
-    {"\xE2\x86\x90", "a \xE2\x86\x90 b : if b then a"},  // ←
+    {"\xC2\xAC", "NOT"},
+    {"\xE2\x88\xA7", "AND"},
+    {"\xE2\x88\xA8", "OR"},
+    {"\xE2\x8A\x95", "XOR"},
+    {"\xE2\x89\xA1", "XNOR (equivalence)"},
+    {"\xE2\x86\x91", "NAND"},
+    {"\xE2\x86\x93", "NOR"},
+    {"\xE2\x86\x92", "a \xE2\x86\x92 b : if a then b"},
+    {"\xE2\x86\x90", "a \xE2\x86\x90 b : if b then a"},
 };
 const char VARS[] = {'x', 'y', 'z', 'm'};
 
 QString opText(const OpDef& op) { return QString::fromUtf8(op.text); }
 
-// number of variables for a binary vector length, 0 if the length is invalid
 int bitsToVars(int len) {
     switch (len) {
         case 2: return 1;
@@ -83,14 +69,13 @@ QString varList(int n) {
     return l.join(",");
 }
 
-// drawing constants (BDD page)
 constexpr double NODE_R = 16;
 constexpr double TERM_W = 30;
 constexpr double TERM_H = 24;
 constexpr double LEVEL_H = 90;
 constexpr double GAP = 64;
 
-}  // namespace
+}
 
 class MainWindow : public QWidget {
 public:
@@ -101,16 +86,15 @@ public:
         auto* root = new QVBoxLayout(this);
         stack_ = new QStackedWidget;
         root->addWidget(stack_);
-        stack_->addWidget(buildChoicePage());  // index 0
-        stack_->addWidget(buildInputPage());   // index 1
-        stack_->addWidget(buildResultPage());  // index 2
-        stack_->addWidget(buildBddPage());     // index 3
-        stack_->addWidget(buildEvalPage());    // index 4
+        stack_->addWidget(buildChoicePage());
+        stack_->addWidget(buildInputPage());
+        stack_->addWidget(buildResultPage());
+        stack_->addWidget(buildBddPage());
+        stack_->addWidget(buildEvalPage());
         stack_->setCurrentIndex(0);
     }
 
 private:
-    // ------------------------------------------------------------ page 0
     QWidget* buildChoicePage() {
         auto* page = new QWidget;
         auto* lay = new QVBoxLayout(page);
@@ -130,7 +114,7 @@ private:
 
         auto* quit = new QPushButton("Quit");
         next1_ = new QPushButton("Next");
-        next1_->setEnabled(false);  // nothing chosen yet
+        next1_->setEnabled(false);
 
         auto* nav = new QHBoxLayout;
         nav->addWidget(quit);
@@ -155,7 +139,6 @@ private:
         return page;
     }
 
-    // ------------------------------------------------------------ page 1
     QWidget* buildInputPage() {
         auto* page = new QWidget;
         auto* lay = new QVBoxLayout(page);
@@ -194,7 +177,6 @@ private:
         auto* box = new QWidget;
         auto* lay = new QVBoxLayout(box);
 
-        // input format: binary vector or decimal number
         auto* top = new QHBoxLayout;
         top->addWidget(new QLabel("Input format:"));
         numMode_ = new QComboBox;
@@ -203,7 +185,6 @@ private:
         top->addStretch();
         lay->addLayout(top);
 
-        // binary input
         binWidget_ = new QWidget;
         auto* bl = new QVBoxLayout(binWidget_);
         bl->setContentsMargins(0, 0, 0, 0);
@@ -213,7 +194,6 @@ private:
         binEdit_->setValidator(new QRegularExpressionValidator(QRegularExpression("[01]{0,16}"), this));
         bl->addWidget(binEdit_);
 
-        // decimal input (converted to binary, padded with zeros to 2^n digits)
         decWidget_ = new QWidget;
         auto* dl = new QVBoxLayout(decWidget_);
         dl->setContentsMargins(0, 0, 0, 0);
@@ -253,25 +233,21 @@ private:
         auto* box = new QWidget;
         auto* lay = new QVBoxLayout(box);
 
-        // number of variables
         auto* top = new QHBoxLayout;
         top->addWidget(new QLabel("Number of variables:"));
         varsCombo_ = new QComboBox;
-        // index 0 is only a placeholder; real choices are indexes 1..4 (= number of variables)
         varsCombo_->addItems({"Choose the function", "f(x)", "f(x,y)", "f(x,y,z)", "f(x,y,z,m)"});
         if (auto* m = qobject_cast<QStandardItemModel*>(varsCombo_->model()))
-            m->item(0)->setEnabled(false);  // placeholder cannot be re-selected
+            m->item(0)->setEnabled(false);
         varsCombo_->setCurrentIndex(0);
         top->addWidget(varsCombo_);
         top->addStretch();
         lay->addLayout(top);
 
-        // formula edit
         funcEdit_ = new QLineEdit;
         funcEdit_->setPlaceholderText("Type or use the buttons below");
         lay->addWidget(funcEdit_);
 
-        // variable buttons
         auto* varRow = new QHBoxLayout;
         for (int i = 0; i < 4; ++i) {
             auto* b = new QPushButton(QString(QChar(VARS[i])));
@@ -289,7 +265,6 @@ private:
         varRow->addStretch();
         lay->addLayout(varRow);
 
-        // operator buttons
         auto* opRow = new QHBoxLayout;
         for (const OpDef& op : OPS) {
             auto* b = new QPushButton(opText(op));
@@ -298,7 +273,7 @@ private:
             toolButtons_ << b;
             connect(b, &QPushButton::clicked, this, [this, b] { insertText(b->text()); });
         }
-        auto* bs = new QPushButton(QString::fromUtf8("\xE2\x8C\xAB"));  // backspace symbol
+        auto* bs = new QPushButton(QString::fromUtf8("\xE2\x8C\xAB"));
         auto* clr = new QPushButton("C");
         bs->setToolTip("Backspace");
         clr->setToolTip("Clear");
@@ -330,10 +305,8 @@ private:
         funcEdit_->setFocus();
     }
 
-    // ------------------------------------------------------------ validation
-    int functionVars() const { return varsCombo_->currentIndex(); }  // 0 = nothing chosen yet
+    int functionVars() const { return varsCombo_->currentIndex(); }
 
-    // Full check with the real parser (priorities: NOT, AND, OR, then the others left to right).
     bool functionLooksValid(QString* err) const {
         if (functionVars() == 0) {
             *err = "Choose the function first.";
@@ -349,26 +322,22 @@ private:
         return true;
     }
 
-    // Binary vector of the number mode (typed in binary, or converted from decimal and padded
-    // with leading zeros to 2^n digits). Empty string if the input is invalid.
     QString numberBits() const {
         if (numMode_->currentIndex() == 0)
             return bitsToVars(binEdit_->text().size()) ? binEdit_->text() : QString();
         bool ok = false;
         const qulonglong v = decEdit_->text().toULongLong(&ok);
-        const int len = 1 << (decVars_->currentIndex() + 1);  // 2, 4, 8 or 16 digits
+        const int len = 1 << (decVars_->currentIndex() + 1);
         if (!ok || v >= (1ULL << len)) return QString();
         return QString::number(v, 2).rightJustified(len, '0');
     }
 
     void refreshInputPage() {
-        // variable buttons follow the combo box
         const bool chosen = functionVars() > 0;
         for (int i = 0; i < varButtons_.size(); ++i) varButtons_[i]->setVisible(i < functionVars());
-        funcEdit_->setEnabled(chosen);  // cannot type before choosing the function
+        funcEdit_->setEnabled(chosen);
         for (QPushButton* b : toolButtons_) b->setEnabled(chosen);
 
-        // number box info
         int n = 0;
         if (numMode_->currentIndex() == 0) {
             const int len = binEdit_->text().size();
@@ -398,22 +367,18 @@ private:
                                       .arg(varList(n)));
         }
 
-        // function box info
         QString err;
         const bool fOk = functionLooksValid(&err);
         funcInfo_->setText(fOk ? "OK" : err);
 
-        // Next button
         const bool numberMode = rbNumber_->isChecked();
         next2_->setEnabled(numberMode ? (n != 0) : fOk);
     }
 
-    // ------------------------------------------------------------ page 2
     QWidget* buildResultPage() {
         auto* page = new QWidget;
         auto* lay = new QVBoxLayout(page);
 
-        // navigation bar at the top, so it is always visible
         auto* back = new QPushButton(QString::fromUtf8("\xE2\x97\x80  Back (edit the function)"));
         auto* nextBdd = new QPushButton(QString::fromUtf8("Next: BDD  \xE2\x96\xB6"));
         auto* quit = new QPushButton("Quit");
@@ -446,12 +411,10 @@ private:
 
         connect(quit, &QPushButton::clicked, qApp, &QApplication::quit);
         connect(nextBdd, &QPushButton::clicked, this, [this] { enterBddPage(); });
-        // back to the input page, keeping what was typed so it can be corrected
         connect(back, &QPushButton::clicked, this, [this] { stack_->setCurrentIndex(1); });
         return page;
     }
 
-    // SDNF / SKNF text, shared by the table page and the BDD page
     QString formsText(const tt::Table& t) const {
         const std::string forms = "SDNF:  " + tt::sdnf(t) + "\n\nSKNF:  " + tt::sknf(t) +
                                   "\n\nF = 1 on rows: " + tt::rowsWhere(t, 1) +
@@ -505,8 +468,6 @@ private:
         table_->setItem(row, col, item);
     }
 
-    // Number mode: the vector is read left to right and fills the table from the
-    // last row up to row 0. Function mode: the parser builds all the columns.
     void goToResult() {
         if (rbNumber_->isChecked()) {
             const QString bits = numberBits();
@@ -526,7 +487,6 @@ private:
         }
     }
 
-    // ------------------------------------------------------------ page 3 (tree + BDD + SDNF/SKNF)
     QWidget* buildBddPage() {
         auto* page = new QWidget;
         auto* lay = new QVBoxLayout(page);
@@ -555,10 +515,9 @@ private:
         scene_ = new QGraphicsScene(this);
         view_ = new QGraphicsView(scene_);
         view_->setRenderHint(QPainter::Antialiasing);
-        view_->setBackgroundBrush(QBrush(Qt::white));  // readable in dark themes too
+        view_->setBackgroundBrush(QBrush(Qt::white));
         lay->addWidget(view_, 1);
 
-        // SDNF / SKNF under the diagrams
         bddForms_ = new QPlainTextEdit;
         bddForms_->setReadOnly(true);
         bddForms_->setMaximumHeight(130);
@@ -578,7 +537,6 @@ private:
         return l.join(" < ");
     }
 
-    // Fill the order list (all n! orders, with their BDD size) and select the smallest.
     void enterBddPage() {
         const int n = tableData_.n;
         const std::vector<int>& f = tableData_.cols.back();
@@ -604,12 +562,10 @@ private:
         orderCombo_->setCurrentIndex(bestIdx);
         orderCombo_->blockSignals(false);
 
-        bddForms_->setPlainText(formsText(tableData_));
         stack_->setCurrentIndex(3);
         drawDiagram();
     }
 
-    // Top: the full semantic tree. Below it: the reduced BDD built from that tree.
     void drawDiagram() {
         scene_->clear();
         xBase_ = 0;
@@ -620,13 +576,11 @@ private:
         const std::vector<int>& f = tableData_.cols.back();
         const std::vector<int>& order = orders_[idx];
 
-        // 1) semantic tree
         addTitle(0, -50, "Semantic tree (all variables)");
         double nextX = 0;
         treeRec(f, n, order, 0, 0, nextX);
         const double treeCenter = (nextX - GAP) / 2;
 
-        // 2) reduced BDD, centered under the tree
         const double bddTop = n * LEVEL_H + 110;
         addTitle(0, bddTop - 50, "Reduced BDD (built from the tree above)");
         xBase_ = treeCenter;
@@ -634,6 +588,10 @@ private:
         const tt::Bdd b = drawBdd(f, n, order);
         xBase_ = 0;
         yBase_ = 0;
+
+        QString formulas = "DNF (from BDD):\n" + QString::fromStdString(tt::bddToDnf(b, n)) +
+                           "\n\nKNF (from BDD):\n" + QString::fromStdString(tt::bddToKnf(b, n));
+        bddForms_->setPlainText(formulas);
 
         bddInfo_->setText(QString("Semantic tree: %1 leaves. Reduced BDD: %2 non-terminal node(s). "
                                   "Solid line = 1, dashed line = 0. Leaves left to right = vector %3.")
@@ -653,8 +611,6 @@ private:
         t->setPos(x, y);
     }
 
-    // Full decision tree. Left child = value 1 (solid), right child = value 0 (dashed),
-    // so the leaves read left to right give the vector. Returns the x of the node it drew.
     double treeRec(const std::vector<int>& f, int n, const std::vector<int>& order, int level, int row,
                    double& nextX) {
         const double y = level * LEVEL_H;
@@ -665,8 +621,8 @@ private:
             return x;
         }
         const int v = order[level];
-        const double xh = treeRec(f, n, order, level + 1, row | (1 << (n - 1 - v)), nextX);  // 1 (left)
-        const double xl = treeRec(f, n, order, level + 1, row, nextX);                        // 0 (right)
+        const double xh = treeRec(f, n, order, level + 1, row | (1 << (n - 1 - v)), nextX);
+        const double xl = treeRec(f, n, order, level + 1, row, nextX);
         const double x = (xl + xh) / 2;
         const bool childIsLeaf = (level + 1 == n);
         addEdge(x, y, xh, y + LEVEL_H, childIsLeaf, 1);
@@ -682,7 +638,6 @@ private:
         for (int l = 0; l < n; ++l) levelOfVar[order[l]] = l;
         auto levelOf = [&](int id) { return id < 2 ? n : levelOfVar[b.nodes[id].var]; };
 
-        // collect the reachable nodes level by level (1-arc first = left, then 0-arc)
         std::vector<std::vector<int>> levels(n + 1);
         std::vector<bool> seen(b.nodes.size(), false);
         std::function<void(int)> visit = [&](int id) {
@@ -695,7 +650,6 @@ private:
             }
         };
         visit(b.root);
-        // terminals: 1 on the left, 0 on the right
         std::sort(levels[n].begin(), levels[n].end(), [](int a, int c) { return a > c; });
 
         std::vector<double> px(b.nodes.size(), 0), py(b.nodes.size(), 0);
@@ -741,7 +695,6 @@ private:
         t->setZValue(3);
     }
 
-    // arc from a circle node (x1, y1) to (x2, y2); solid = value 1, dashed = value 0
     void addEdge(double x1, double y1, double x2, double y2, bool toTerminal, int label) {
         x1 += xBase_;
         x2 += xBase_;
@@ -761,7 +714,6 @@ private:
         t->setZValue(3);
     }
 
-    // ------------------------------------------------------------ page 4 (evaluation, Zhegalkin, dual)
     QWidget* buildEvalPage() {
         auto* page = new QWidget;
         auto* lay = new QVBoxLayout(page);
@@ -774,7 +726,6 @@ private:
         nav->addWidget(quit);
         lay->addLayout(nav);
 
-        // user input: value of every variable
         auto* row = new QHBoxLayout;
         row->addWidget(new QLabel("Values of the variables:"));
         for (int i = 0; i < 4; ++i) {
@@ -818,7 +769,6 @@ private:
             evalCombos_[i]->blockSignals(false);
         }
 
-        // Zhegalkin polynomial (triangle method)
         const std::vector<int> coef = tt::zhegalkinCoeffs(f);
         std::string txt = "ZHEGALKIN POLYNOMIAL (triangle method, top row = F by rows 0..last)\n";
         txt += tt::zhegalkinTriangle(f);
@@ -826,7 +776,6 @@ private:
         for (int c : coef) txt += char('0' + c);
         txt += "\nP = " + tt::zhegalkinString(coef, n) + "\n\n";
 
-        // dual function
         const tt::Table d = tt::dualTable(tableData_);
         txt += "DUAL FUNCTION  F*(x) = NOT F(NOT x)\n";
         for (int i = 0; i < n; ++i) txt += tt::utf8(tt::VARS[i]) + " ";
@@ -844,8 +793,6 @@ private:
         computeEval();
     }
 
-    // value of F for the typed inputs: through the BDD (chosen order), through the
-    // Zhegalkin polynomial, and directly from the table (check)
     void computeEval() {
         if (tableData_.cols.empty()) return;
         const int n = tableData_.n;
@@ -869,7 +816,6 @@ private:
                                .arg((viaBdd == f[row] && viaZh == f[row]) ? "(all equal)" : "(MISMATCH!)"));
     }
 
-    // ------------------------------------------------------------ members
     QStackedWidget* stack_ = nullptr;
     QRadioButton* rbNumber_ = nullptr;
     QRadioButton* rbFunction_ = nullptr;
@@ -895,14 +841,13 @@ private:
     QLabel* bddInfo_ = nullptr;
     QGraphicsScene* scene_ = nullptr;
     QGraphicsView* view_ = nullptr;
-    double xBase_ = 0;  // offset used to draw the BDD below the tree
+    double xBase_ = 0;
     double yBase_ = 0;
     tt::Table tableData_;
     std::vector<std::vector<int>> orders_;
     QComboBox* varsCombo_ = nullptr;
     QVector<QPushButton*> varButtons_;
-    QVector<QPushButton*> toolButtons_;  // parentheses, operators, backspace, clear
-    // page 4
+    QVector<QPushButton*> toolButtons_;
     QVector<QComboBox*> evalCombos_;
     QVector<QLabel*> evalLabels_;
     QLabel* evalInfo_ = nullptr;
@@ -912,6 +857,6 @@ private:
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     MainWindow w;
-    w.showMaximized();  // fits the screen, so the buttons are always visible
+    w.showMaximized();
     return app.exec();
 }
